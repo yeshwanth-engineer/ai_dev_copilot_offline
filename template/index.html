@@ -1,0 +1,243 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Dev Copilot - Web Edition</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        h1, h2 {
+            color: #2c3e50;
+        }
+        input, textarea, button {
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 100%;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            cursor: pointer;
+            border: none;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .result {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 10px;
+            white-space: pre-wrap;
+        }
+        .code {
+            font-family: monospace;
+            background-color: #f1f1f1;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>AI Dev Copilot - Web Edition</h1>
+    
+    <div class="section">
+        <h2>1. Upload Your Code</h2>
+        <p>Upload a ZIP file containing your codebase:</p>
+        <input type="file" id="codeZip" accept=".zip">
+        <button onclick="uploadCode()">Upload and Index</button>
+        <div id="uploadStatus"></div>
+    </div>
+    
+    <div class="section">
+        <h2>2. Search Your Code</h2>
+        <input type="text" id="searchQuery" placeholder="Enter your search query">
+        <button onclick="searchCode()">Search</button>
+        <div id="searchResults"></div>
+    </div>
+    
+    <div class="section">
+        <h2>3. Explain Code</h2>
+        <input type="text" id="explainQuery" placeholder="What would you like explained?">
+        <button onclick="explainCode()">Explain</button>
+        <div id="explanationResults"></div>
+    </div>
+    
+    <div class="section">
+        <h2>4. Refactor Suggestions</h2>
+        <button onclick="getRefactorSuggestions()">Get Refactor Suggestions</button>
+        <div id="refactorResults"></div>
+    </div>
+
+    <script>
+        let currentProjectId = null;
+        
+        async function uploadCode() {
+            const fileInput = document.getElementById('codeZip');
+            const statusDiv = document.getElementById('uploadStatus');
+            
+            if (!fileInput.files[0]) {
+                statusDiv.innerHTML = 'Please select a file first';
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('code_zip', fileInput.files[0]);
+            
+            try {
+                statusDiv.innerHTML = 'Uploading and indexing...';
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                if (data.error) {
+                    statusDiv.innerHTML = `Error: ${data.error}`;
+                } else {
+                    currentProjectId = data.project_id;
+                    statusDiv.innerHTML = `Project indexed successfully! ID: ${data.project_id}`;
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `Error: ${error.message}`;
+            }
+        }
+        
+        async function searchCode() {
+            if (!currentProjectId) {
+                alert('Please upload a project first');
+                return;
+            }
+            
+            const query = document.getElementById('searchQuery').value;
+            if (!query) {
+                alert('Please enter a search query');
+                return;
+            }
+            
+            const resultsDiv = document.getElementById('searchResults');
+            resultsDiv.innerHTML = 'Searching...';
+            
+            try {
+                const response = await fetch('/search', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        project_id: currentProjectId,
+                        query: query,
+                        topk: 5
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.error) {
+                    resultsDiv.innerHTML = `Error: ${data.error}`;
+                } else {
+                    let html = `<h3>Search Results (${data.results.length})</h3>`;
+                    data.results.forEach(result => {
+                        html += `
+                            <div class="result">
+                                <strong>${result.path}:${result.start_line}-${result.end_line}</strong> 
+                                (score: ${result.score.toFixed(4)})<br>
+                                <div class="code">${result.snippet}</div>
+                            </div>
+                        `;
+                    });
+                    resultsDiv.innerHTML = html;
+                }
+            } catch (error) {
+                resultsDiv.innerHTML = `Error: ${error.message}`;
+            }
+        }
+        
+        async function explainCode() {
+            if (!currentProjectId) {
+                alert('Please upload a project first');
+                return;
+            }
+            
+            const query = document.getElementById('explainQuery').value;
+            if (!query) {
+                alert('Please enter a question');
+                return;
+            }
+            
+            const resultsDiv = document.getElementById('explanationResults');
+            resultsDiv.innerHTML = 'Generating explanation...';
+            
+            try {
+                const response = await fetch('/explain', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        project_id: currentProjectId,
+                        query: query,
+                        topk: 5
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.error) {
+                    resultsDiv.innerHTML = `Error: ${data.error}`;
+                } else {
+                    resultsDiv.innerHTML = `<div class="result">${data.explanation}</div>`;
+                }
+            } catch (error) {
+                resultsDiv.innerHTML = `Error: ${error.message}`;
+            }
+        }
+        
+        async function getRefactorSuggestions() {
+            if (!currentProjectId) {
+                alert('Please upload a project first');
+                return;
+            }
+            
+            const resultsDiv = document.getElementById('refactorResults');
+            resultsDiv.innerHTML = 'Analyzing code for refactor suggestions...';
+            
+            try {
+                const response = await fetch('/refactor', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        project_id: currentProjectId,
+                        topk: 10
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.error) {
+                    resultsDiv.innerHTML = `Error: ${data.error}`;
+                } else {
+                    resultsDiv.innerHTML = `<div class="result">${data.suggestions}</div>`;
+                }
+            } catch (error) {
+                resultsDiv.innerHTML = `Error: ${error.message}`;
+            }
+        }
+    </script>
+</body>
+</html>
