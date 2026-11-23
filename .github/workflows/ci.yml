@@ -1,0 +1,39 @@
+name: Python CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Python sources
+        run: python -m compileall -q .
+      - name: CLI help smoke test
+        run: python main.py --help
+      - name: Index/search/explain/refactor smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/copilot-smoke"
+          cat > "$RUNNER_TEMP/copilot-smoke/sample.py" <<'PY'
+          def authenticate_user(username, password):
+              """Validate a user and return an authentication token."""
+              return {"username": username, "token": "demo"}
+          PY
+          python main.py index "$RUNNER_TEMP/copilot-smoke" --out "$RUNNER_TEMP/copilot-index.json"
+          python main.py search "$RUNNER_TEMP/copilot-index.json" "authentication token" --topk 3 | tee "$RUNNER_TEMP/search-output.txt"
+          grep -q "sample.py" "$RUNNER_TEMP/search-output.txt"
+          python main.py explain "$RUNNER_TEMP/copilot-index.json" "authenticate user" --topk 3
+          python main.py refactor "$RUNNER_TEMP/copilot-index.json" --topk 3
